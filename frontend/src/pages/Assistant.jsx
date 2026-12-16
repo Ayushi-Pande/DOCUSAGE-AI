@@ -32,12 +32,19 @@ export default function Assistant() {
     try {
       const response = await askQuestion(question, selectedDocs)
       const data = response.data || {}
-      const citations = data.citations || data.sources || []
-      setMessages((current) => [...current, { role: 'assistant', text: data.answer || data.response || 'The API returned no answer text.', citations, verified: true }])
+      const answer = data.answer || data.response
+      if (typeof answer !== 'string' || !answer.trim()) {
+        const emptyResponseError = new Error('The API responded without answer text. Retry the request or check the backend response.')
+        emptyResponseError.code = 'ERR_EMPTY_API_ANSWER'
+        throw emptyResponseError
+      }
+      const returnedCitations = data.citations || data.sources
+      const citations = Array.isArray(returnedCitations) ? returnedCitations : []
+      setMessages((current) => [...current, { role: 'assistant', text: answer, citations, verified: true }])
     } catch (requestError) {
-      const message = getApiError(requestError)
+      const message = requestError.code === 'ERR_EMPTY_API_ANSWER' ? requestError.message : getApiError(requestError)
       setError(message)
-      setMessages((current) => [...current, { role: 'error', text: 'No answer was generated. The API request did not complete.' }])
+      setMessages((current) => [...current, { role: 'error', text: 'No answer was generated. The API request did not complete.', retryQuestion: question }])
     } finally { setLoading(false) }
   }
 
@@ -48,7 +55,7 @@ export default function Assistant() {
     <div className="assistant-topline"><div><div className="eyebrow">RESEARCH COPILOT</div><h2>Ask across your library</h2><p>Answers are only as trustworthy as their evidence.</p></div><span className="demo-mode-pill"><i /> DEMO MODE</span></div>
     <div className="assistant-workspace"><section className="chat-main"><div className="chat-status"><span className="chat-bot-icon"><Bot size={17} /></span><span><strong>DOCUSAGE assistant</strong><small>Backend connection not verified</small></span><span className="chat-status-right"><i /> Not connected</span></div>
       <div className="chat-scroll"><div className="chat-welcome"><span className="welcome-spark"><Sparkles size={18} /></span><h3>Good research begins with a better question.</h3><p>Ask about your documents. When the API is available, responses and citations will come from your source material.</p><div className="suggestion-list">{suggestions.map((item) => <button key={item} onClick={() => setInput(item)}>{item}<ArrowUp size={13} /></button>)}</div></div>
-        {messages.map((message, index) => <motion.div key={`${message.role}-${index}`} className={`chat-message message-${message.role}`} initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.24, delay: Math.min(index * 0.025, 0.12) }}><span className="message-avatar">{message.role === 'user' ? 'JD' : message.role === 'error' ? <AlertCircle size={15} /> : <Sparkles size={15} />}</span><div className="message-content"><span className="message-author">{message.role === 'user' ? 'You' : message.role === 'error' ? 'Request status' : 'DOCUSAGE AI'}</span><p>{message.text}</p>{message.role === 'assistant' && message.citations.length > 0 && <div className="message-citations"><span className="citation-label">SOURCES RETURNED BY API</span>{message.citations.map((source, i) => <CitationCard source={source} key={i} onClick={() => setActiveCitation(source)} />)}</div>}</div></motion.div>)}
+        {messages.map((message, index) => <motion.div key={`${message.role}-${index}`} className={`chat-message message-${message.role}`} initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.24, delay: Math.min(index * 0.025, 0.12) }}><span className="message-avatar">{message.role === 'user' ? 'JD' : message.role === 'error' ? <AlertCircle size={15} /> : <Sparkles size={15} />}</span><div className="message-content"><span className="message-author">{message.role === 'user' ? 'You' : message.role === 'error' ? 'Request status' : 'DOCUSAGE AI'}</span><p>{message.text}</p>{message.role === 'error' && <button className="assistant-retry" type="button" onClick={() => sendQuestion(message.retryQuestion)} disabled={loading}>Retry request</button>}{message.role === 'assistant' && message.citations.length > 0 && <div className="message-citations"><span className="citation-label">SOURCES RETURNED BY API</span>{message.citations.map((source, i) => <CitationCard source={source} key={i} onClick={() => setActiveCitation(source)} />)}</div>}</div></motion.div>)}
         {loading && <motion.div className="chat-message message-assistant" initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.2 }}><span className="message-avatar"><Sparkles size={15} /></span><div className="message-content"><span className="message-author">DOCUSAGE AI</span><div className="typing-indicator"><i /><i /><i /><span>Thinking through the request</span></div></div></motion.div>}
         <div ref={endRef} />
       </div>

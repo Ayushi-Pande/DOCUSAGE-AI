@@ -9,9 +9,19 @@ const demoDocuments = [
 
 export function AppProvider({ children }) {
   const [documents, setDocuments] = useState(demoDocuments)
-  const [theme, setTheme] = useState('light')
+  const [theme, setTheme] = useState(() => {
+    try {
+      const savedTheme = window.localStorage.getItem('docusage-theme')
+      return ['dark', 'light', 'system'].includes(savedTheme) ? savedTheme : 'light'
+    } catch {
+      return 'light'
+    }
+  })
   const value = useMemo(() => ({ documents, setDocuments, theme, setTheme }), [documents, theme])
   useEffect(() => {
+    try {
+      window.localStorage.setItem('docusage-theme', theme)
+    } catch {}
     const preference = window.matchMedia('(prefers-color-scheme: light)')
     const applyTheme = () => { document.documentElement.dataset.theme = theme === 'system' ? (preference.matches ? 'light' : 'dark') : theme }
     applyTheme()

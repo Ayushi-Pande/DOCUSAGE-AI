@@ -1,5 +1,5 @@
 import { AlertTriangle, Bell, ChevronDown, Command, Menu, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Modal from '../common/Modal.jsx'
 
@@ -11,6 +11,16 @@ export default function Header({ onMenu }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [title, subtitle] = titles[location.pathname] || titles['/']
   const isDashboard = location.pathname === '/'
+  useEffect(() => {
+    const handleSearchShortcut = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        navigate('/search')
+      }
+    }
+    window.addEventListener('keydown', handleSearchShortcut)
+    return () => window.removeEventListener('keydown', handleSearchShortcut)
+  }, [navigate])
   return (
     <header className={`topbar ${isDashboard ? 'topbar-dashboard' : ''}`}>
       <div className="page-heading"><button className="icon-button mobile-menu" onClick={onMenu} aria-label="Open navigation"><Menu size={19} /></button><div><h1>{title}</h1><p>{subtitle}</p></div></div>

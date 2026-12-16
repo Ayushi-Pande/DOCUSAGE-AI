@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertCircle, ArrowDownWideNarrow, Check, Download, Eye, FileText, Search, Trash2 } from 'lucide-react'
+import { AlertCircle, ArrowDownWideNarrow, Check, Download, Eye, FileText, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import useApp from '../hooks/useApp.js'
 import UploadZone from '../components/documents/UploadZone.jsx'
@@ -28,10 +28,11 @@ function downloadOriginal(doc) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function DocumentActions({ doc, onDetails, onDelete }) {
+function DocumentActions({ doc, onDetails, onDelete, onRetry }) {
   return <div className="row-actions">
     <button className="icon-button" type="button" title="View document details" aria-label={`View details for ${doc.name}`} onClick={(event) => { event.stopPropagation(); onDetails() }}><Eye size={16} /></button>
     <button className="icon-button" type="button" title={doc.file ? 'Download original PDF' : 'Download unavailable: original file is not available in this session'} aria-label={doc.file ? `Download ${doc.name}` : `Download unavailable for ${doc.name}`} disabled={!doc.file} onClick={(event) => { event.stopPropagation(); downloadOriginal(doc) }}><Download size={15} /></button>
+    {doc.status === 'Upload failed' && doc.file && <button className="icon-button" type="button" title="Retry upload" aria-label={`Retry upload for ${doc.name}`} onClick={(event) => { event.stopPropagation(); onRetry() }}><RefreshCw size={15} /></button>}
     <button className="icon-button danger-hover" type="button" title="Remove from this workspace view" aria-label={`Remove ${doc.name} from this view`} onClick={(event) => { event.stopPropagation(); onDelete() }}><Trash2 size={15} /></button>
   </div>
 }
@@ -85,24 +86,35 @@ export default function Documents() {
     return () => { active = false }
   }, [setDocuments])
 
+  async function uploadPendingFile(localId, file) {
+    try {
+      const response = await uploadDocument(file, (event) => {
+        const progress = event.total ? Math.round((event.loaded / event.total) * 100) : null
+        setDocuments((current) => current.map((doc) => doc.id === localId ? { ...doc, progress } : doc))
+      })
+      const result = response.data || {}
+      setDocuments((current) => current.map((doc) => doc.id === localId ? { ...doc, id: String(result.id ?? result.document_id ?? localId), pages: result.pages ?? result.page_count ?? null, status: normalizeStatus(result.status), progress: 100 } : doc))
+    } catch (error) {
+      setDocuments((current) => current.map((doc) => doc.id === localId ? { ...doc, status: 'Upload failed', progress: null } : doc))
+      setConnectionError(getApiError(error))
+    }
+  }
+
   async function addFiles(files) {
     setConnectionError('')
     for (const file of files) {
       const localId = `local-${Date.now()}-${Math.random().toString(16).slice(2)}`
       const draft = { id: localId, name: file.name, size: file.size, pages: null, status: 'Uploading', date: new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), progress: 0, file, demo: false }
       setDocuments((current) => [draft, ...current])
-      try {
-        const response = await uploadDocument(file, (event) => {
-          const progress = event.total ? Math.round((event.loaded / event.total) * 100) : null
-          setDocuments((current) => current.map((doc) => doc.id === localId ? { ...doc, progress } : doc))
-        })
-        const result = response.data || {}
-        setDocuments((current) => current.map((doc) => doc.id === localId ? { ...doc, id: String(result.id ?? result.document_id ?? localId), pages: result.pages ?? result.page_count ?? null, status: normalizeStatus(result.status), progress: 100 } : doc))
-      } catch (error) {
-        setDocuments((current) => current.map((doc) => doc.id === localId ? { ...doc, status: 'Upload failed', progress: null } : doc))
-        setConnectionError(getApiError(error))
-      }
+      await uploadPendingFile(localId, file)
     }
+  }
+
+  async function retryUpload(doc) {
+    if (!doc.file || doc.status !== 'Upload failed') return
+    setConnectionError('')
+    setDocuments((current) => current.map((item) => item.id === doc.id ? { ...item, status: 'Uploading', progress: 0 } : item))
+    await uploadPendingFile(doc.id, doc.file)
   }
 
   function removeDocument() {
@@ -118,8 +130,8 @@ export default function Documents() {
     {connectionError && <div className="inline-alert" role="alert"><AlertCircle size={16} /><span><strong>Upload could not complete.</strong> {connectionError} Files remain marked as failed and were not processed.</span><button onClick={() => setConnectionError('')} aria-label="Dismiss error">×</button></div>}
     {libraryError && <div className="inline-alert" role="status"><AlertCircle size={16} /><span><strong>API library unavailable.</strong> {libraryError} The sample rows below are illustrative and are not connected documents.</span><button onClick={() => setLibraryError('')} aria-label="Dismiss connection notice">×</button></div>}
     <section className="panel library-panel"><div className="library-toolbar"><div><h3>All documents</h3><span>{filtered.length} files</span></div><div className="library-controls"><label className="field-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter by name..." aria-label="Search documents by name" /></label><label className="select-wrap"><ArrowDownWideNarrow size={14} /><select aria-label="Filter by document status" value={filter} onChange={(event) => setFilter(event.target.value)}><option>All documents</option><option>Demo data</option><option>Processing</option><option>Ready</option><option>Upload failed</option></select></label><label className="select-wrap sort-select"><span className="sort-label">Sort</span><select aria-label="Sort documents" value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="recent">Recent order</option><option value="name">Name A–Z</option><option value="size">Largest first</option><option value="pages">Most pages</option></select></label></div></div>
-      <div className="table-scroll"><table className="data-table document-table"><thead><tr><th>FILE NAME</th><th>FILE SIZE</th><th>PAGES</th><th>STATUS</th><th>UPLOADED</th><th aria-label="Actions" /></tr></thead><tbody>{filtered.map((doc, index) => <motion.tr key={doc.id} className={selected?.id === doc.id ? 'row-selected' : ''} onClick={() => setSelected(doc)} initial={reduceMotion ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.22, delay: Math.min(index * 0.025, 0.12) }}><td><span className="file-cell"><span className="file-icon"><FileText size={16} /></span><span><strong>{doc.name}</strong>{doc.demo && <small className="sample-tag">DEMO SAMPLE</small>}</span></span></td><td>{formatSize(doc.size)}</td><td>{doc.pages ?? <span className="unknown-value">—</span>}</td><td><DocumentStatus status={doc.status} />{doc.status === 'Uploading' && <span className="upload-progress"><i style={{ width: `${doc.progress ?? 0}%` }} /></span>}</td><td>{doc.date}</td><td><DocumentActions doc={doc} onDetails={() => setSelected(doc)} onDelete={() => setPendingDelete(doc)} /></td></motion.tr>)}</tbody></table></div>
-      <div className="mobile-document-list" aria-label="Document cards">{filtered.map((doc, index) => <motion.article key={doc.id} className="mobile-document-card" initial={reduceMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.2, delay: Math.min(index * 0.025, 0.12) }}><button className="mobile-document-open" type="button" onClick={() => setSelected(doc)}><span className="file-icon"><FileText size={17} /></span><span className="mobile-document-name"><strong>{doc.name}</strong>{doc.demo && <small className="sample-tag">DEMO SAMPLE</small>}</span><Eye size={16} /></button><div className="mobile-document-meta"><span>{formatSize(doc.size)}</span><span>{doc.pages ?? 'Pages n/a'}{doc.pages ? ' pages' : ''}</span><DocumentStatus status={doc.status} /></div>{doc.status === 'Uploading' && <span className="upload-progress"><i style={{ width: `${doc.progress ?? 0}%` }} /></span>}<DocumentActions doc={doc} onDetails={() => setSelected(doc)} onDelete={() => setPendingDelete(doc)} /></motion.article>)}</div>
+      <div className="table-scroll"><table className="data-table document-table"><thead><tr><th>FILE NAME</th><th>FILE SIZE</th><th>PAGES</th><th>STATUS</th><th>UPLOADED</th><th aria-label="Actions" /></tr></thead><tbody>{filtered.map((doc, index) => <motion.tr key={doc.id} className={selected?.id === doc.id ? 'row-selected' : ''} onClick={() => setSelected(doc)} initial={reduceMotion ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.22, delay: Math.min(index * 0.025, 0.12) }}><td><span className="file-cell"><span className="file-icon"><FileText size={16} /></span><span><strong>{doc.name}</strong>{doc.demo && <small className="sample-tag">DEMO SAMPLE</small>}</span></span></td><td>{formatSize(doc.size)}</td><td>{doc.pages ?? <span className="unknown-value">—</span>}</td><td><DocumentStatus status={doc.status} />{doc.status === 'Uploading' && <span className="upload-progress"><i style={{ width: `${doc.progress ?? 0}%` }} /></span>}</td><td>{doc.date}</td><td><DocumentActions doc={doc} onDetails={() => setSelected(doc)} onDelete={() => setPendingDelete(doc)} onRetry={() => retryUpload(doc)} /></td></motion.tr>)}</tbody></table></div>
+      <div className="mobile-document-list" aria-label="Document cards">{filtered.map((doc, index) => <motion.article key={doc.id} className="mobile-document-card" initial={reduceMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.2, delay: Math.min(index * 0.025, 0.12) }}><button className="mobile-document-open" type="button" onClick={() => setSelected(doc)}><span className="file-icon"><FileText size={17} /></span><span className="mobile-document-name"><strong>{doc.name}</strong>{doc.demo && <small className="sample-tag">DEMO SAMPLE</small>}</span><Eye size={16} /></button><div className="mobile-document-meta"><span>{formatSize(doc.size)}</span><span>{doc.pages ?? 'Pages n/a'}{doc.pages ? ' pages' : ''}</span><DocumentStatus status={doc.status} /></div>{doc.status === 'Uploading' && <span className="upload-progress"><i style={{ width: `${doc.progress ?? 0}%` }} /></span>}<DocumentActions doc={doc} onDetails={() => setSelected(doc)} onDelete={() => setPendingDelete(doc)} onRetry={() => retryUpload(doc)} /></motion.article>)}</div>
       {filtered.length === 0 && <div className="table-empty"><Search size={19} /><strong>{loadingLibrary ? 'Loading document library' : 'No matching documents'}</strong><span>{loadingLibrary ? 'Checking the connected API...' : 'Try a different search or filter.'}</span></div>}
     </section>
     <Modal open={Boolean(selected)} title="Document details" onClose={() => setSelected(null)} footer={<><button className="button button-secondary" type="button" disabled={!selected?.file} title={selected?.file ? 'Download original PDF' : 'Download unavailable: original file is not available in this session'} onClick={() => selected && downloadOriginal(selected)}><Download size={15} />{selected?.file ? 'Download original' : 'Download unavailable'}</button><button className="button button-secondary" onClick={() => setSelected(null)}>Close</button></>}>{selected && <div className="detail-list"><div className="detail-file"><span className="file-icon large"><FileText size={19} /></span><span><strong>{selected.name}</strong><small>{selected.demo ? 'Sample document · not uploaded to the API' : selected.file ? 'Original PDF available in this session' : 'PDF document · original unavailable in this session'}</small></span></div><div><span>Status</span><DocumentStatus status={selected.status} /></div><div><span>File size</span><strong>{formatSize(selected.size)}</strong></div><div><span>Pages</span><strong>{selected.pages ?? 'Not available'}</strong></div><div><span>Added</span><strong>{selected.date}</strong></div>{selected.demo && <p className="detail-note"><Check size={14} /> This row is illustrative demo data. No document content is available.</p>}</div>}</Modal>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, ArrowUp, Bot, ChevronDown, FileText, Plus, Sparkles } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
+import { motion, useReducedMotion } from 'framer-motion'
 import useApp from '../hooks/useApp.js'
 import CitationCard from '../components/chat/CitationCard.jsx'
 import { askQuestion } from '../services/chatService.js'
@@ -18,6 +19,7 @@ export default function Assistant() {
   const [error, setError] = useState('')
   const [activeCitation, setActiveCitation] = useState(null)
   const endRef = useRef(null)
+  const reduceMotion = useReducedMotion()
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [messages, loading])
 
   async function sendQuestion(text = input) {
@@ -46,8 +48,8 @@ export default function Assistant() {
     <div className="assistant-topline"><div><div className="eyebrow">RESEARCH COPILOT</div><h2>Ask across your library</h2><p>Answers are only as trustworthy as their evidence.</p></div><span className="demo-mode-pill"><i /> DEMO MODE</span></div>
     <div className="assistant-workspace"><section className="chat-main"><div className="chat-status"><span className="chat-bot-icon"><Bot size={17} /></span><span><strong>DOCUSAGE assistant</strong><small>Backend connection not verified</small></span><span className="chat-status-right"><i /> Not connected</span></div>
       <div className="chat-scroll"><div className="chat-welcome"><span className="welcome-spark"><Sparkles size={18} /></span><h3>Good research begins with a better question.</h3><p>Ask about your documents. When the API is available, responses and citations will come from your source material.</p><div className="suggestion-list">{suggestions.map((item) => <button key={item} onClick={() => setInput(item)}>{item}<ArrowUp size={13} /></button>)}</div></div>
-        {messages.map((message, index) => <div key={`${message.role}-${index}`} className={`chat-message message-${message.role}`}><span className="message-avatar">{message.role === 'user' ? 'JD' : message.role === 'error' ? <AlertCircle size={15} /> : <Sparkles size={15} />}</span><div className="message-content"><span className="message-author">{message.role === 'user' ? 'You' : message.role === 'error' ? 'Request status' : 'DOCUSAGE AI'}</span><p>{message.text}</p>{message.role === 'assistant' && message.citations.length > 0 && <div className="message-citations"><span className="citation-label">SOURCES RETURNED BY API</span>{message.citations.map((source, i) => <CitationCard source={source} key={i} onClick={() => setActiveCitation(source)} />)}</div>}</div></div>)}
-        {loading && <div className="chat-message message-assistant"><span className="message-avatar"><Sparkles size={15} /></span><div className="message-content"><span className="message-author">DOCUSAGE AI</span><div className="typing-indicator"><i /><i /><i /><span>Waiting for API response</span></div></div></div>}
+        {messages.map((message, index) => <motion.div key={`${message.role}-${index}`} className={`chat-message message-${message.role}`} initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.24, delay: Math.min(index * 0.025, 0.12) }}><span className="message-avatar">{message.role === 'user' ? 'JD' : message.role === 'error' ? <AlertCircle size={15} /> : <Sparkles size={15} />}</span><div className="message-content"><span className="message-author">{message.role === 'user' ? 'You' : message.role === 'error' ? 'Request status' : 'DOCUSAGE AI'}</span><p>{message.text}</p>{message.role === 'assistant' && message.citations.length > 0 && <div className="message-citations"><span className="citation-label">SOURCES RETURNED BY API</span>{message.citations.map((source, i) => <CitationCard source={source} key={i} onClick={() => setActiveCitation(source)} />)}</div>}</div></motion.div>)}
+        {loading && <motion.div className="chat-message message-assistant" initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.2 }}><span className="message-avatar"><Sparkles size={15} /></span><div className="message-content"><span className="message-author">DOCUSAGE AI</span><div className="typing-indicator"><i /><i /><i /><span>Thinking through the request</span></div></div></motion.div>}
         <div ref={endRef} />
       </div>
       {error && <div className="chat-error"><AlertCircle size={15} /><span>{error}</span><button onClick={() => setError('')}>Dismiss</button></div>}

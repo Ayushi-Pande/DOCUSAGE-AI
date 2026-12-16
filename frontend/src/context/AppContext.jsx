@@ -9,7 +9,7 @@ const demoDocuments = [
 
 export function AppProvider({ children }) {
   const [documents, setDocuments] = useState(demoDocuments)
-  const [theme, setTheme] = useState('dark')
+  const [theme, setTheme] = useState('light')
   const value = useMemo(() => ({ documents, setDocuments, theme, setTheme }), [documents, theme])
   useEffect(() => {
     const preference = window.matchMedia('(prefers-color-scheme: light)')

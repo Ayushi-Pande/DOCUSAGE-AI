@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import pymupdf
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> TestClient:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        max_upload_bytes=2 * 1024 * 1024,
+        ocr_min_page_characters=40,
+        frontend_origins=("http://localhost:5173",),
+        semantic_model=None,
+        ai_api_key=None,
+        ai_base_url="https://api.openai.com/v1",
+        ai_model="test-model",
+        log_level="CRITICAL",
+    )
+    application = create_app(settings)
+    with TestClient(application) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def make_pdf():
+    def create(*page_texts: str) -> bytes:
+        document = pymupdf.open()
+        for text in page_texts:
+            page = document.new_page()
+            page.insert_text((72, 72), text)
+        content = document.tobytes()
+        document.close()
+        return content
+
+    return create
+
+
+def pdf_upload(content: bytes, filename: str = "report.pdf") -> dict:
+    return {"file": (filename, io.BytesIO(content), "application/pdf")}

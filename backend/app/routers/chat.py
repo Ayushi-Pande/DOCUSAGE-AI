@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.models import AskRequest
@@ -16,17 +16,27 @@ from app.services.generation import (
     section_for_question,
 )
 from app.services.search import search_chunks
+from app.routers.workspaces import require_workspace
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 
 @router.post("/ask")
-async def ask(request: Request, body: AskRequest) -> dict:
+async def ask(
+    request: Request,
+    body: AskRequest,
+    workspace: dict = Depends(require_workspace),
+) -> dict:
     settings = request.app.state.settings
     try:
         retrieved_chunks, _ = await run_in_threadpool(
-            search_chunks, settings, body.question, body.document_ids, body.top_k
+            search_chunks,
+            settings,
+            workspace["id"],
+            body.question,
+            body.document_ids,
+            body.top_k,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Document not found") from exc
@@ -40,7 +50,10 @@ async def ask(request: Request, body: AskRequest) -> dict:
         )
         try:
             pages = await run_in_threadpool(
-                get_pages_for_documents, settings, selected_ids
+                get_pages_for_documents,
+                settings,
+                workspace["id"],
+                selected_ids,
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc

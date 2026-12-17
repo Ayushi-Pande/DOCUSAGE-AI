@@ -26,7 +26,7 @@ def utc_now() -> str:
 
 
 def create_document(
-    settings: Settings, filename: str
+    settings: Settings, workspace_id: str, filename: str
 ) -> tuple[str, Path]:
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     document_id = str(uuid.uuid4())
@@ -35,10 +35,11 @@ def create_document(
     with connection(settings.database_path) as conn:
         conn.execute(
             """
-            INSERT INTO documents (id, filename, status, created_at, updated_at)
-            VALUES (?, ?, 'queued', ?, ?)
+            INSERT INTO documents
+                (id, workspace_id, filename, status, created_at, updated_at)
+            VALUES (?, ?, ?, 'queued', ?, ?)
             """,
-            (document_id, filename, now, now),
+            (document_id, workspace_id, filename, now, now),
         )
     return document_id, target_path
 
@@ -57,12 +58,13 @@ def set_status(
 
 
 def queue_reprocessing(
-    settings: Settings, document_id: str
+    settings: Settings, workspace_id: str, document_id: str
 ) -> dict[str, str] | None:
     with connection(settings.database_path) as conn:
         row = conn.execute(
-            "SELECT id, filename, status FROM documents WHERE id = ?",
-            (document_id,),
+            "SELECT id, filename, status FROM documents "
+            "WHERE id = ? AND workspace_id = ?",
+            (document_id, workspace_id),
         ).fetchone()
         if row is None:
             return None
@@ -72,9 +74,9 @@ def queue_reprocessing(
             """
             UPDATE documents
             SET status = 'queued', error = NULL, updated_at = ?
-            WHERE id = ? AND status IN ('completed', 'failed')
+            WHERE id = ? AND workspace_id = ? AND status IN ('completed', 'failed')
             """,
-            (utc_now(), document_id),
+            (utc_now(), document_id, workspace_id),
         )
         if cursor.rowcount != 1:
             raise RuntimeError("Document status changed; try reprocessing again")
@@ -325,22 +327,24 @@ def process_document(settings: Settings, document_id: str) -> None:
         set_status(settings, document_id, "failed", f"Document processing failed: {exc}")
 
 
-def get_document(settings: Settings, document_id: str) -> dict[str, Any] | None:
+def get_document(
+    settings: Settings, workspace_id: str, document_id: str
+) -> dict[str, Any] | None:
     with connection(settings.database_path) as conn:
         row = conn.execute(
             """
             SELECT d.id, d.filename, d.status, d.created_at, d.updated_at, d.error,
                    (SELECT COUNT(*) FROM pages p WHERE p.document_id = d.id) AS page_count,
                    (SELECT COUNT(*) FROM chunks c WHERE c.document_id = d.id) AS chunk_count
-            FROM documents d WHERE d.id = ?
+            FROM documents d WHERE d.id = ? AND d.workspace_id = ?
             """,
-            (document_id,),
+            (document_id, workspace_id),
         ).fetchone()
     return dict(row) if row else None
 
 
 def list_documents(
-    settings: Settings, limit: int, offset: int
+    settings: Settings, workspace_id: str, limit: int, offset: int
 ) -> list[dict[str, Any]]:
     with connection(settings.database_path) as conn:
         rows = conn.execute(
@@ -349,9 +353,10 @@ def list_documents(
                    (SELECT COUNT(*) FROM pages p WHERE p.document_id = d.id) AS page_count,
                    (SELECT COUNT(*) FROM chunks c WHERE c.document_id = d.id) AS chunk_count
             FROM documents d
+            WHERE d.workspace_id = ?
             ORDER BY d.created_at DESC LIMIT ? OFFSET ?
             """,
-            (limit, offset),
+            (workspace_id, limit, offset),
         ).fetchall()
     return [dict(row) for row in rows]
 
@@ -367,27 +372,30 @@ def document_source(
     }
 
 
-def get_pages(settings: Settings, document_id: str) -> list[dict[str, Any]]:
+def get_pages(
+    settings: Settings, workspace_id: str, document_id: str
+) -> list[dict[str, Any]]:
     with connection(settings.database_path) as conn:
         rows = conn.execute(
             """
             SELECT p.page_number, p.text, d.filename
             FROM pages p JOIN documents d ON d.id = p.document_id
-            WHERE p.document_id = ? ORDER BY p.page_number
+            WHERE p.document_id = ? AND d.workspace_id = ?
+            ORDER BY p.page_number
             """,
-            (document_id,),
+            (document_id, workspace_id),
         ).fetchall()
     return [dict(row) for row in rows]
 
 
 def get_pages_for_documents(
-    settings: Settings, document_ids: list[str]
+    settings: Settings, workspace_id: str, document_ids: list[str]
 ) -> list[dict[str, Any]]:
     if not document_ids:
         return []
     with connection(settings.database_path) as conn:
         for document_id in document_ids:
-            row = get_document_row(conn, document_id)
+            row = get_document_row(conn, document_id, workspace_id)
             if row is None:
                 raise KeyError(document_id)
             if row["status"] != "completed":
@@ -398,17 +406,19 @@ def get_pages_for_documents(
             SELECT p.document_id, d.filename, p.page_number, p.text
             FROM pages p
             JOIN documents d ON d.id = p.document_id
-            WHERE p.document_id IN ({placeholders})
+            WHERE d.workspace_id = ? AND p.document_id IN ({placeholders})
             ORDER BY d.created_at, p.page_number
             """,
-            document_ids,
+            [workspace_id, *document_ids],
         ).fetchall()
     return [dict(row) for row in rows]
 
 
 def get_document_row(
-    conn: sqlite3.Connection, document_id: str
+    conn: sqlite3.Connection, document_id: str, workspace_id: str
 ) -> sqlite3.Row | None:
     return conn.execute(
-        "SELECT id, filename, status FROM documents WHERE id = ?", (document_id,)
+        "SELECT id, filename, status FROM documents "
+        "WHERE id = ? AND workspace_id = ?",
+        (document_id, workspace_id),
     ).fetchone()

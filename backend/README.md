@@ -27,6 +27,22 @@ use may download model weights; if the package or model is unavailable, the
 service logs the issue and continues with keyword retrieval. No API credentials
 are required for local embedding.
 
+## Workspace isolation
+
+`POST /api/workspaces` always creates a new workspace with a server-generated
+UUID and a separate random workspace key. The database stores only a hash of the
+key. Name and mobile number are profile data, not lookup credentials. Send
+`X-Workspace-ID` and `X-Workspace-Key` on workspace and document API requests.
+This is demo onboarding, not verified identity authentication; losing the
+browser session key means the workspace cannot be recovered by entering the
+same name or mobile number.
+
+On startup, existing documents are assigned to a `legacy` workspace scope and
+are retained. No workspace key is issued for that scope, so new workspaces
+cannot access legacy documents. Set `DATA_DIR` to a persistent Render disk mount
+path (for example `/var/data`) if workspaces, document metadata, and uploads
+must survive service restarts.
+
 ## Run
 
 ```powershell

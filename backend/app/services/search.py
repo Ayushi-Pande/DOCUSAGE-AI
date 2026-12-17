@@ -23,12 +23,14 @@ def _fts_query(query: str) -> str:
 
 
 def _validate_document_ids(
-    conn: sqlite3.Connection, document_ids: list[str] | None
+    conn: sqlite3.Connection,
+    workspace_id: str,
+    document_ids: list[str] | None,
 ) -> list[str] | None:
     if document_ids is None:
         return None
     for document_id in document_ids:
-        row = get_document_row(conn, document_id)
+        row = get_document_row(conn, document_id, workspace_id)
         if row is None:
             raise KeyError(document_id)
         if row["status"] != "completed":
@@ -38,6 +40,7 @@ def _validate_document_ids(
 
 def _keyword_results(
     conn: sqlite3.Connection,
+    workspace_id: str,
     query: str,
     document_ids: list[str] | None,
     limit: int,
@@ -45,8 +48,8 @@ def _keyword_results(
     match_query = _fts_query(query)
     if not match_query:
         return []
-    clauses = ["chunks_fts MATCH ?", "d.status = 'completed'"]
-    params: list[Any] = [match_query]
+    clauses = ["chunks_fts MATCH ?", "d.status = 'completed'", "d.workspace_id = ?"]
+    params: list[Any] = [match_query, workspace_id]
     if document_ids:
         clauses.append("c.document_id IN (" + ",".join("?" for _ in document_ids) + ")")
         params.extend(document_ids)
@@ -84,6 +87,7 @@ def _keyword_results(
 def _semantic_results(
     conn: sqlite3.Connection,
     settings: Settings,
+    workspace_id: str,
     query: str,
     document_ids: list[str] | None,
     limit: int,
@@ -99,12 +103,13 @@ def _semantic_results(
     ):
         logger.error("Semantic query encoder produced an invalid vector")
         return []
-    params: list[Any] = []
     sql = """
         SELECT c.id, c.document_id, d.filename, c.page_number, c.text, c.embedding
         FROM chunks c JOIN documents d ON d.id = c.document_id
         WHERE c.embedding IS NOT NULL AND d.status = 'completed'
+            AND d.workspace_id = ?
     """
+    params: list[Any] = [workspace_id]
     if document_ids:
         sql += " AND c.document_id IN (" + ",".join("?" for _ in document_ids) + ")"
         params.extend(document_ids)
@@ -172,15 +177,18 @@ def _semantic_results(
 
 def search_chunks(
     settings: Settings,
+    workspace_id: str,
     query: str,
     document_ids: list[str] | None,
     top_k: int,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     with connection(settings.database_path) as conn:
-        _validate_document_ids(conn, document_ids)
-        keyword = _keyword_results(conn, query, document_ids, max(top_k * 4, 20))
+        _validate_document_ids(conn, workspace_id, document_ids)
+        keyword = _keyword_results(
+            conn, workspace_id, query, document_ids, max(top_k * 4, 20)
+        )
         semantic = _semantic_results(
-            conn, settings, query, document_ids, max(top_k * 4, 20)
+            conn, settings, workspace_id, query, document_ids, max(top_k * 4, 20)
         )
         retrieval = ["keyword"]
         if semantic:
@@ -255,18 +263,25 @@ def search_chunks(
 
 
 def chunks_for_documents(
-    settings: Settings, document_ids: list[str], per_document: int = 100
+    settings: Settings,
+    workspace_id: str,
+    document_ids: list[str],
+    per_document: int = 100,
 ) -> list[dict[str, Any]]:
+    if not document_ids:
+        return []
     with connection(settings.database_path) as conn:
-        _validate_document_ids(conn, document_ids)
+        _validate_document_ids(conn, workspace_id, document_ids)
         rows = conn.execute(
             """
             SELECT c.id, c.document_id, d.filename, c.page_number, c.text
             FROM chunks c JOIN documents d ON d.id = c.document_id
-            WHERE c.document_id IN (""" + ",".join("?" for _ in document_ids) + """)
+            WHERE d.workspace_id = ? AND c.document_id IN ("""
+            + ",".join("?" for _ in document_ids)
+            + """)
             ORDER BY c.document_id, c.page_number, c.id
             """,
-            document_ids,
+            [workspace_id, *document_ids],
         ).fetchall()
     per_doc_counts: dict[str, int] = defaultdict(int)
     result: list[dict[str, Any]] = []

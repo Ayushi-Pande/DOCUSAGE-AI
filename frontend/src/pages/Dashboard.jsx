@@ -3,7 +3,7 @@ import { Activity, ArrowRight, ArrowUpRight, CalendarDays, FileSearch, FileText,
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import useApp from '../hooks/useApp.js'
-import useAuth from '../hooks/useAuth.js'
+import useWorkspace from '../hooks/useWorkspace.js'
 import ActivityChart from '../components/dashboard/ActivityChart.jsx'
 import StatCard from '../components/dashboard/StatCard.jsx'
 import DocumentStatus from '../components/common/DocumentStatus.jsx'
@@ -19,13 +19,13 @@ function formatSize(bytes) { return `${(bytes / 1024 / 1024).toFixed(1)} MB` }
 
 export default function Dashboard() {
   const { documents } = useApp()
-  const { user } = useAuth()
+  const { workspace } = useWorkspace()
   const { notify } = useOutletContext()
   const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
   const floatTransition = reduceMotion ? { duration: 0 } : { duration: 4.8, repeat: Infinity, repeatType: 'reverse', ease: 'easeInOut' }
   const [question, setQuestion] = useState('')
-  const firstName = (user?.full_name || user?.name || 'there').trim().split(/\s+/)[0]
+  const firstName = (workspace?.full_name || 'there').trim().split(/\s+/)[0]
   const visibleDocs = documents.slice(0, 4)
   const connectedDocs = documents.filter((doc) => !doc.demo)
   const processedDocs = connectedDocs.filter((doc) => /ready|complete|processed|success/i.test(doc.status || '')).length

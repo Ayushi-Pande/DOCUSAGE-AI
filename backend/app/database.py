@@ -8,6 +8,7 @@ from typing import Iterator
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL DEFAULT 'legacy',
     filename TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('queued', 'processing', 'completed', 'failed')),
     created_at TEXT NOT NULL,
@@ -15,6 +16,13 @@ CREATE TABLE IF NOT EXISTS documents (
     error TEXT
 );
 CREATE INDEX IF NOT EXISTS documents_created_at_idx ON documents(created_at DESC);
+CREATE TABLE IF NOT EXISTS workspaces (
+    id TEXT PRIMARY KEY,
+    workspace_key_hash TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    mobile_number TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pages (
     document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
     page_number INTEGER NOT NULL CHECK (page_number > 0),
@@ -60,3 +68,16 @@ def initialize_database(database_path: Path) -> None:
     with connection(database_path) as conn:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(documents)").fetchall()
+        }
+        if "workspace_id" not in columns:
+            conn.execute(
+                "ALTER TABLE documents ADD COLUMN workspace_id "
+                "TEXT NOT NULL DEFAULT 'legacy'"
+            )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS documents_workspace_created_idx "
+            "ON documents(workspace_id, created_at DESC)"
+        )

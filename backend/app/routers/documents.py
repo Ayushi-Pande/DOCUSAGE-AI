@@ -4,7 +4,7 @@ import logging
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.config import Settings
@@ -13,7 +13,6 @@ from app.services.documents import (
     create_document,
     document_source,
     get_document,
-    get_pages,
     list_documents,
     process_document,
     queue_reprocessing,
@@ -26,6 +25,7 @@ from app.services.generation import (
     generate_grounded_text,
 )
 from app.services.search import chunks_for_documents
+from app.routers.workspaces import require_workspace
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -54,6 +54,7 @@ async def upload_document(
     request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    workspace: dict = Depends(require_workspace),
 ) -> JSONResponse:
     settings = _settings(request)
     filename = Path(file.filename or "").name
@@ -65,7 +66,9 @@ async def upload_document(
     total_bytes = 0
     header = b""
     try:
-        document_id, target_path = create_document(settings, filename)
+        document_id, target_path = create_document(
+            settings, workspace["id"], filename
+        )
         with target_path.open("wb") as target:
             while True:
                 block = await file.read(1024 * 1024)
@@ -86,7 +89,10 @@ async def upload_document(
             target_path.unlink(missing_ok=True)
         if document_id is not None:
             with connection(settings.database_path) as conn:
-                conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
+                conn.execute(
+                    "DELETE FROM documents WHERE id = ? AND workspace_id = ?",
+                    (document_id, workspace["id"]),
+                )
         raise
     except OSError as exc:
         logger.exception("Could not store uploaded PDF")
@@ -94,7 +100,10 @@ async def upload_document(
             target_path.unlink(missing_ok=True)
         if document_id is not None:
             with connection(settings.database_path) as conn:
-                conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
+                conn.execute(
+                    "DELETE FROM documents WHERE id = ? AND workspace_id = ?",
+                    (document_id, workspace["id"]),
+                )
         raise HTTPException(status_code=500, detail="Could not store uploaded PDF") from exc
     finally:
         await file.close()
@@ -110,18 +119,25 @@ def documents(
     request: Request,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    workspace: dict = Depends(require_workspace),
 ) -> dict:
     return {
         "documents": [
             _public_document(row)
-            for row in list_documents(_settings(request), limit, offset)
+            for row in list_documents(
+                _settings(request), workspace["id"], limit, offset
+            )
         ]
     }
 
 
 @router.get("/{document_id}/status")
-def document_status(request: Request, document_id: str) -> dict:
-    row = get_document(_settings(request), document_id)
+def document_status(
+    request: Request,
+    document_id: str,
+    workspace: dict = Depends(require_workspace),
+) -> dict:
+    row = get_document(_settings(request), workspace["id"], document_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Document not found")
     return {
@@ -139,17 +155,18 @@ def reprocess_document(
     request: Request,
     background_tasks: BackgroundTasks,
     document_id: str,
+    workspace: dict = Depends(require_workspace),
 ) -> dict:
     settings = _settings(request)
+    if get_document(settings, workspace["id"], document_id) is None:
+        raise HTTPException(status_code=404, detail="Document not found")
     if not (settings.upload_dir / f"{document_id}.pdf").is_file():
-        if get_document(settings, document_id) is None:
-            raise HTTPException(status_code=404, detail="Document not found")
         raise HTTPException(
             status_code=409,
             detail="The uploaded PDF file is missing and cannot be reprocessed",
         )
     try:
-        queued = queue_reprocessing(settings, document_id)
+        queued = queue_reprocessing(settings, workspace["id"], document_id)
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if queued is None:
@@ -163,14 +180,20 @@ def reprocess_document(
 
 
 @router.get("/{document_id}/summary")
-async def document_summary(request: Request, document_id: str) -> dict:
+async def document_summary(
+    request: Request,
+    document_id: str,
+    workspace: dict = Depends(require_workspace),
+) -> dict:
     settings = _settings(request)
-    row = get_document(settings, document_id)
+    row = get_document(settings, workspace["id"], document_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Document not found")
     if row["status"] != "completed":
         raise HTTPException(status_code=409, detail=f"Document status is {row['status']}")
-    chunks = chunks_for_documents(settings, [document_id], per_document=100)
+    chunks = chunks_for_documents(
+        settings, workspace["id"], [document_id], per_document=100
+    )
     if not chunks:
         raise HTTPException(status_code=409, detail="Document contains no extractable text")
     sources = [chunk["source"] for chunk in chunks]

@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import Settings, configure_logging
 from app.database import initialize_database
-from app.routers import chat, compare, documents, search
+from app.routers import chat, compare, documents, search, workspaces
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=list(app_settings.frontend_origins),
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Accept", "Authorization", "Content-Type"],
+        allow_headers=[
+            "Accept",
+            "Content-Type",
+            "X-Workspace-ID",
+            "X-Workspace-Key",
+        ],
     )
 
     @application.exception_handler(Exception)
@@ -47,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             content={"detail": "Internal server error"},
         )
 
+    application.include_router(workspaces.router)
     application.include_router(documents.router)
     application.include_router(chat.router)
     application.include_router(search.router)

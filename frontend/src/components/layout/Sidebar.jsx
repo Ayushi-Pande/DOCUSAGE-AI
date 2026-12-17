@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Activity, BookOpenText, Bot, ChevronDown, FileSearch, Files, GitCompareArrows, LayoutDashboard, Settings2, Sparkles, X } from 'lucide-react'
-import useAuth from '../../hooks/useAuth.js'
+import useWorkspace from '../../hooks/useWorkspace.js'
 
 const links = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -15,9 +15,9 @@ const links = [
 
 export default function Sidebar({ open, onClose }) {
   const navigate = useNavigate()
-  const { user } = useAuth()
-  const displayName = user?.full_name || user?.name || 'Your account'
-  const workspaceName = user?.workspace_name || 'Personal workspace'
+  const { workspace } = useWorkspace()
+  const displayName = workspace?.full_name || 'Your workspace'
+  const workspaceName = workspace?.mobile_number || 'Private workspace'
   const initials = displayName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
   const reduceMotion = useReducedMotion()
   const indicatorTransition = reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34 }
@@ -44,7 +44,7 @@ export default function Sidebar({ open, onClose }) {
           <NavLink className="settings-link" to="/settings" onClick={onClose}><Settings2 size={17} /><span>Settings</span></NavLink>
           <div className="profile-row">
             <div className="profile-avatar">{initials}</div>
-            <span className="profile-copy"><strong>{displayName}</strong><small>Individual account</small></span>
+            <span className="profile-copy"><strong>{displayName}</strong><small>Workspace</small></span>
             <button className="icon-button profile-menu" onClick={() => { navigate('/settings'); onClose() }} title="Open profile settings" aria-label="Open profile settings"><ChevronDown size={16} /></button>
           </div>
         </div>

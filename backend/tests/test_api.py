@@ -34,11 +34,13 @@ def upload(client: TestClient, make_pdf, filename: str, *pages: str) -> str:
 )
 def test_cors_preflight_allows_frontend_origins(client, origin: str) -> None:
     response = client.options(
-        "/api/auth/me",
+        "/api/workspaces/me",
         headers={
             "Origin": origin,
             "Access-Control-Request-Method": "GET",
-            "Access-Control-Request-Headers": "authorization,content-type",
+            "Access-Control-Request-Headers": (
+                "content-type,x-workspace-id,x-workspace-key"
+            ),
         },
     )
 
@@ -46,8 +48,9 @@ def test_cors_preflight_allows_frontend_origins(client, origin: str) -> None:
     assert response.headers["access-control-allow-origin"] == origin
     assert response.headers["access-control-allow-credentials"] == "true"
     assert "GET" in response.headers["access-control-allow-methods"]
-    assert "authorization" in response.headers["access-control-allow-headers"].lower()
     assert "content-type" in response.headers["access-control-allow-headers"].lower()
+    assert "x-workspace-id" in response.headers["access-control-allow-headers"].lower()
+    assert "x-workspace-key" in response.headers["access-control-allow-headers"].lower()
 
 
 def test_cors_settings_keep_required_origins_and_reject_wildcard(monkeypatch) -> None:
@@ -284,13 +287,13 @@ def test_hybrid_search_fuses_keyword_and_semantic_ranks(client, make_pdf, monkey
         ).fetchall()
     passages = [dict(row) for row in rows]
 
-    def keyword_results(conn, query, document_ids, limit):
+    def keyword_results(conn, workspace_id, query, document_ids, limit):
         return [
             {**passages[1], "keyword_score": 0.9},
             {**passages[0], "keyword_score": 0.5},
         ]
 
-    def semantic_results(conn, settings, query, document_ids, limit):
+    def semantic_results(conn, settings, workspace_id, query, document_ids, limit):
         return [
             {**passages[1], "semantic_score": 0.95},
             {**passages[2], "semantic_score": 0.4},

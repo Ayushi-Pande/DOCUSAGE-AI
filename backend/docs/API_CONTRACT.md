@@ -4,6 +4,32 @@ Base URL: `http://localhost:8000`. Interactive OpenAPI documentation is at
 `/docs`. JSON responses use UTF-8. Error responses use FastAPI's standard
 `{"detail": "..."}` shape unless noted.
 
+## Create a workspace
+
+**POST** `/api/workspaces` creates a new workspace every time; name and mobile
+number are never used to look up an existing workspace.
+
+Request:
+
+```json
+{"full_name":"Alex Example","mobile_number":"+15551234567"}
+```
+
+The response contains a server-generated workspace ID, profile, and one-time
+workspace key. Keep the key in the current browser session. Every other
+workspace/data endpoint requires both `X-Workspace-ID` and `X-Workspace-Key`
+headers. A mobile number is not an access credential. `GET /api/workspaces/me`
+returns the profile for a valid key; invalid or missing keys receive `401`.
+
+```bash
+curl -X POST http://localhost:8000/api/workspaces \
+  -H "Content-Type: application/json" \
+  -d '{"full_name":"Alex Example","mobile_number":"+15551234567"}'
+```
+
+Add the two workspace headers to all following examples. Legacy documents are
+preserved but assigned to an inaccessible `legacy` scope during migration.
+
 ## Upload a PDF
 
 **POST** `/api/documents/upload` — multipart form field `file`.

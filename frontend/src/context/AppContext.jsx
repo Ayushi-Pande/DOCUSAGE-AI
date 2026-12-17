@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import AppContext from './appContext.js'
+import useWorkspace from '../hooks/useWorkspace.js'
 
 const demoDocuments = [
   { id: 'demo-1', name: 'Q3 Market Research.pdf', size: 2480000, pages: 42, status: 'Demo data', date: 'Today', demo: true },
@@ -8,7 +9,16 @@ const demoDocuments = [
 ]
 
 export function AppProvider({ children }) {
-  const [documents, setDocuments] = useState(demoDocuments)
+  const { workspace } = useWorkspace()
+  const [documentState, setDocumentState] = useState({ workspaceId: null, documents: demoDocuments })
+  const documents = documentState.workspaceId === workspace?.id ? documentState.documents : demoDocuments
+  const setDocuments = useCallback((update) => {
+    setDocumentState((current) => {
+      const currentDocuments = current.workspaceId === workspace?.id ? current.documents : demoDocuments
+      const nextDocuments = typeof update === 'function' ? update(currentDocuments) : update
+      return { workspaceId: workspace?.id ?? null, documents: nextDocuments }
+    })
+  }, [workspace?.id])
   const [theme, setTheme] = useState(() => {
     try {
       const savedTheme = window.localStorage.getItem('docusage-theme')
@@ -17,7 +27,7 @@ export function AppProvider({ children }) {
       return 'light'
     }
   })
-  const value = useMemo(() => ({ documents, setDocuments, theme, setTheme }), [documents, theme])
+  const value = useMemo(() => ({ documents, setDocuments, theme, setTheme }), [documents, setDocuments, theme])
   useEffect(() => {
     try {
       window.localStorage.setItem('docusage-theme', theme)

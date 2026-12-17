@@ -1,1 +1,0 @@
-export { VerifyEmail as default } from './AuthScreens.jsx'

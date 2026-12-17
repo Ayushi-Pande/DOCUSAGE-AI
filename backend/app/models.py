@@ -1,6 +1,31 @@
 from __future__ import annotations
 
+import re
+
 from pydantic import BaseModel, Field, field_validator
+
+
+class WorkspaceCreateRequest(BaseModel):
+    full_name: str = Field(min_length=1, max_length=100)
+    mobile_number: str = Field(min_length=6, max_length=20)
+
+    @field_validator("full_name")
+    @classmethod
+    def name_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("full_name must not be blank")
+        return value
+
+    @field_validator("mobile_number")
+    @classmethod
+    def normalize_mobile_number(cls, value: str) -> str:
+        value = value.strip()
+        normalized = re.sub(r"[\s().-]", "", value)
+        digits = re.sub(r"\D", "", normalized)
+        if not 6 <= len(digits) <= 15 or re.fullmatch(r"\+?\d+", normalized) is None:
+            raise ValueError("Enter a mobile number with 6 to 15 digits")
+        return normalized
 
 
 class AskRequest(BaseModel):

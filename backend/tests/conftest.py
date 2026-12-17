@@ -30,6 +30,18 @@ def client(tmp_path: Path) -> TestClient:
     )
     application = create_app(settings)
     with TestClient(application) as test_client:
+        response = test_client.post(
+            "/api/workspaces",
+            json={"full_name": "Test Workspace", "mobile_number": "+15551234567"},
+        )
+        assert response.status_code == 201
+        workspace = response.json()
+        test_client.headers.update(
+            {
+                "X-Workspace-ID": workspace["workspace"]["id"],
+                "X-Workspace-Key": workspace["workspace_key"],
+            }
+        )
         yield test_client
 
 

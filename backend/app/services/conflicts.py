@@ -40,9 +40,11 @@ def _sentences(
 
 
 def detect_possible_conflicts(
-    settings: Settings, document_ids: list[str]
+    settings: Settings, workspace_id: str, document_ids: list[str]
 ) -> list[dict[str, Any]]:
-    chunks = chunks_for_documents(settings, document_ids, per_document=20)
+    chunks = chunks_for_documents(
+        settings, workspace_id, document_ids, per_document=20
+    )
     sentences = _sentences(chunks)
     conflicts: list[dict[str, Any]] = []
     seen: set[tuple[int, int]] = set()

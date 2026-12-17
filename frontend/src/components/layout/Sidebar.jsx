@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Activity, BookOpenText, Bot, ChevronDown, FileSearch, Files, GitCompareArrows, LayoutDashboard, Settings2, Sparkles, X } from 'lucide-react'
+import useAuth from '../../hooks/useAuth.js'
 
 const links = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -14,6 +15,10 @@ const links = [
 
 export default function Sidebar({ open, onClose }) {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const displayName = user?.full_name || user?.name || 'Your account'
+  const workspaceName = user?.workspace_name || 'Personal workspace'
+  const initials = displayName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
   const reduceMotion = useReducedMotion()
   const indicatorTransition = reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34 }
   return (
@@ -26,8 +31,8 @@ export default function Sidebar({ open, onClose }) {
           <button className="icon-button sidebar-close" onClick={onClose} aria-label="Close navigation"><X size={18} /></button>
         </div>
         <button className="workspace-switcher" onClick={() => { navigate('/settings'); onClose() }} title="Open workspace settings">
-          <span className="workspace-avatar">AP</span>
-          <span className="workspace-label"><strong>Ayushi Pandey</strong><small>Personal workspace</small></span>
+          <span className="workspace-avatar">{initials}</span>
+          <span className="workspace-label"><strong>{displayName}</strong><small>{workspaceName}</small></span>
           <ChevronDown size={15} />
         </button>
         <div className="nav-caption">WORKSPACE</div>
@@ -38,8 +43,8 @@ export default function Sidebar({ open, onClose }) {
           <div className="sidebar-promo"><span><Sparkles size={16} /></span><strong>Every Detail Matters</strong><small>Every answer has a source.</small></div>
           <NavLink className="settings-link" to="/settings" onClick={onClose}><Settings2 size={17} /><span>Settings</span></NavLink>
           <div className="profile-row">
-            <div className="profile-avatar">AP</div>
-            <span className="profile-copy"><strong>Ayushi Pandey</strong><small>Pro plan</small></span>
+            <div className="profile-avatar">{initials}</div>
+            <span className="profile-copy"><strong>{displayName}</strong><small>Individual account</small></span>
             <button className="icon-button profile-menu" onClick={() => { navigate('/settings'); onClose() }} title="Open profile settings" aria-label="Open profile settings"><ChevronDown size={16} /></button>
           </div>
         </div>

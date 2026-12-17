@@ -1,13 +1,16 @@
 import { useState } from 'react'
+import axios from 'axios'
 import { AlertCircle, Check, ChevronDown, KeyRound, LoaderCircle, Monitor, Moon, Sun, UserRound, Users, Wifi, WifiOff } from 'lucide-react'
 import useApp from '../hooks/useApp.js'
-import api, { getApiError } from '../services/api.js'
+import useAuth from '../hooks/useAuth.js'
+import { getApiError } from '../services/api.js'
 
 export default function Settings() {
   const { theme, setTheme } = useApp()
-  const [name, setName] = useState('Ayushi Pandey')
-  const [workspace, setWorkspace] = useState('Northstar Labs')
-  const [apiBaseUrl, setApiBaseUrl] = useState(import.meta.env.VITE_API_URL || window.location.origin)
+  const { user } = useAuth()
+  const [name, setName] = useState(user?.full_name || user?.name || '')
+  const [workspace, setWorkspace] = useState(user?.workspace_name || 'Personal workspace')
+  const [apiBaseUrl, setApiBaseUrl] = useState(import.meta.env.VITE_API_URL || '')
   const [connection, setConnection] = useState({ state: 'idle', message: '' })
   const [saveMessage, setSaveMessage] = useState({ state: 'idle', text: '' })
   const [saving, setSaving] = useState(false)
@@ -28,9 +31,9 @@ export default function Settings() {
     setVerifying(true)
     setConnection({ state: 'checking', message: 'Checking the API OpenAPI document…' })
     const normalizedUrl = parsedUrl.toString().replace(/\/$/, '')
-    api.defaults.baseURL = normalizedUrl
     try {
-      const response = await api.get('/openapi.json', { baseURL: normalizedUrl, timeout: 8000 })
+      const connectionClient = axios.create({ baseURL: normalizedUrl, timeout: 8000 })
+      const response = await connectionClient.get('/openapi.json')
       if (response.status < 200 || response.status >= 300) throw new Error(`Unexpected response: ${response.status}`)
       if (typeof response.data?.openapi !== 'string' || typeof response.data?.paths !== 'object') {
         setConnection({ state: 'error', message: 'The server responded, but did not return a valid OpenAPI document.' })
@@ -77,7 +80,7 @@ export default function Settings() {
           <div className="settings-section-heading"><span className="settings-heading-icon"><UserRound size={17} /></span><div><h3 id="settings-profile-title">Profile</h3><p>Your personal workspace identity</p></div></div>
           <div className="settings-profile-row"><div className="settings-avatar" role="img" aria-label={`Profile initials ${initials}`}>{initials}</div><div className="settings-fields">
             <label htmlFor="profile-name">Full name<input id="profile-name" autoComplete="name" maxLength={100} value={name} onChange={(event) => setName(event.target.value)} required /></label>
-            <label htmlFor="profile-email">Email address<input id="profile-email" autoComplete="email" placeholder="Not configured" type="email" readOnly aria-describedby="email-note" /><small id="email-note">Email is managed by your account provider.</small></label>
+            <label htmlFor="profile-email">Email address<input id="profile-email" autoComplete="email" placeholder="Not configured" type="email" readOnly value={user?.email || ''} aria-describedby="email-note" /><small id="email-note">Email is managed by your account provider.</small></label>
           </div></div>
         </section>
         <section className="settings-section" aria-labelledby="settings-workspace-title">
@@ -88,7 +91,7 @@ export default function Settings() {
           </div>
         </section>
         <section className="settings-section" aria-labelledby="settings-api-title">
-          <div className="settings-section-heading"><span className="settings-heading-icon"><KeyRound size={17} /></span><div><h3 id="settings-api-title">API connection</h3><p>Connection details for your FastAPI backend</p></div></div>
+          <div className="settings-section-heading"><span className="settings-heading-icon"><KeyRound size={17} /></span><div><h3 id="settings-api-title">API connection</h3><p>App requests use VITE_API_URL from the frontend environment. This checks the entered URL only.</p></div></div>
           <div className="settings-api-row">
             <label htmlFor="api-base-url">API base URL<input id="api-base-url" type="url" inputMode="url" autoComplete="url" value={apiBaseUrl} onChange={(event) => { setApiBaseUrl(event.target.value); setConnection({ state: 'idle', message: '' }) }} /></label>
             <button type="button" className="button button-secondary verify-button" onClick={verifyConnection} disabled={verifying}><ConnectionIcon size={16} className={verifying ? 'settings-spinner' : ''} />{verifying ? 'Verifying…' : 'Verify connection'}</button>

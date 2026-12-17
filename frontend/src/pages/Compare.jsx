@@ -4,7 +4,7 @@ import useApp from '../hooks/useApp.js'
 import { compareDocuments } from '../services/searchService.js'
 import { getApiError } from '../services/api.js'
 
-const textOf = (item) => typeof item === 'string' ? item : item.text || item.claim || item.description || ''
+const textOf = (item) => typeof item === 'string' ? item : item.text || item.claim || item.description || item.reason || ''
 function Evidence({ sources = [] }) { return sources.length ? <div className="compare-sources">{sources.map((source, index) => <span key={index}><FileText size={11} />{source.document_name || source.document || 'Source'}{source.page || source.page_number ? ` · p. ${source.page || source.page_number}` : ''}{source.text ? ` — ${source.text}` : ''}</span>)}</div> : <span className="no-evidence">No page-level evidence returned</span> }
 
 export default function Compare() {

@@ -17,7 +17,11 @@ def client(tmp_path: Path) -> TestClient:
         data_dir=tmp_path / "data",
         max_upload_bytes=2 * 1024 * 1024,
         ocr_min_page_characters=40,
-        frontend_origins=("http://localhost:5173",),
+        frontend_origins=(
+            "https://docusage-ai.vercel.app",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ),
         semantic_model=None,
         ai_api_key=None,
         ai_base_url="https://api.openai.com/v1",

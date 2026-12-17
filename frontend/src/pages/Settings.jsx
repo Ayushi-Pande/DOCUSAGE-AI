@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import axios from 'axios'
 import { AlertCircle, Check, ChevronDown, KeyRound, LoaderCircle, Monitor, Moon, Sun, UserRound, Users, Wifi, WifiOff } from 'lucide-react'
 import useApp from '../hooks/useApp.js'
 import useAuth from '../hooks/useAuth.js'
-import { getApiError } from '../services/api.js'
+import { checkApiConnection, getApiError } from '../services/api.js'
 
 export default function Settings() {
   const { theme, setTheme } = useApp()
@@ -32,8 +31,7 @@ export default function Settings() {
     setConnection({ state: 'checking', message: 'Checking the API OpenAPI document…' })
     const normalizedUrl = parsedUrl.toString().replace(/\/$/, '')
     try {
-      const connectionClient = axios.create({ baseURL: normalizedUrl, timeout: 8000 })
-      const response = await connectionClient.get('/openapi.json')
+      const response = await checkApiConnection(normalizedUrl)
       if (response.status < 200 || response.status >= 300) throw new Error(`Unexpected response: ${response.status}`)
       if (typeof response.data?.openapi !== 'string' || typeof response.data?.paths !== 'object') {
         setConnection({ state: 'error', message: 'The server responded, but did not return a valid OpenAPI document.' })

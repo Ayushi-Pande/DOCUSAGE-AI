@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from fastapi.testclient import TestClient
 import pytest
 
+from app.config import REQUIRED_FRONTEND_ORIGINS, Settings
 from app.database import connection
 from tests.conftest import pdf_upload
 
@@ -21,6 +22,42 @@ def upload(client: TestClient, make_pdf, filename: str, *pages: str) -> str:
     )
     assert response.status_code == 202, response.text
     return response.json()["document_id"]
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://docusage-ai.vercel.app",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+)
+def test_cors_preflight_allows_frontend_origins(client, origin: str) -> None:
+    response = client.options(
+        "/api/auth/me",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+    assert response.headers["access-control-allow-credentials"] == "true"
+    assert "GET" in response.headers["access-control-allow-methods"]
+    assert "authorization" in response.headers["access-control-allow-headers"].lower()
+    assert "content-type" in response.headers["access-control-allow-headers"].lower()
+
+
+def test_cors_settings_keep_required_origins_and_reject_wildcard(monkeypatch) -> None:
+    monkeypatch.setenv("FRONTEND_ORIGINS", "https://preview.example.com,*")
+
+    origins = Settings.from_env().frontend_origins
+
+    assert all(origin in origins for origin in REQUIRED_FRONTEND_ORIGINS)
+    assert "https://preview.example.com" in origins
+    assert "*" not in origins
 
 
 def test_upload_extract_search_chat_summary_and_status(client, make_pdf) -> None:

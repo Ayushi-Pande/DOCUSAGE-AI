@@ -30,7 +30,7 @@ let refreshRequest
 const authEndpointsWithoutRefresh = /\/api\/auth\/(?:register|login|google|verify-email|send-phone-otp|verify-phone|resend-otp|forgot-password|reset-password|refresh|logout)$/
 
 async function refreshAccessToken() {
-  const { data, headers } = await axios.post('/api/auth/refresh', null, {
+  const { data, headers } = await api.post('/api/auth/refresh', null, {
     baseURL: apiBaseUrl,
     withCredentials: true,
     timeout: 10000,
@@ -69,3 +69,8 @@ export function getApiError(error) {
 }
 
 export default api
+
+export const checkApiConnection = (baseURL) => api.get('/openapi.json', {
+  baseURL,
+  timeout: 8000,
+})

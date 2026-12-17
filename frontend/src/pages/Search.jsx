@@ -5,7 +5,8 @@ import { searchDocuments } from '../services/searchService.js'
 import { getApiError } from '../services/api.js'
 
 const modes = [{ id: 'hybrid', label: 'Hybrid', hint: 'Keyword + meaning' }, { id: 'keyword', label: 'Keyword', hint: 'Exact terms' }, { id: 'semantic', label: 'Semantic', hint: 'Conceptual match' }]
-const resultArray = (data) => Array.isArray(data) ? data : data.results || data.matches || []
+const resultArray = (data) => (Array.isArray(data) ? data : data.results || data.matches || [])
+  .map((result) => ({ ...result, ...(result.source || {}) }))
 
 function Highlight({ text, term }) {
   if (!term) return text

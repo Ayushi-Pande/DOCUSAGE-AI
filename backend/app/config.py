@@ -9,6 +9,11 @@ from dotenv import load_dotenv
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(BACKEND_DIR / ".env", override=False)
+REQUIRED_FRONTEND_ORIGINS = (
+    "https://docusage-ai.vercel.app",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+)
 
 
 def _positive_int(name: str, default: int) -> int:
@@ -43,7 +48,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
-        raw_origins = os.getenv("FRONTEND_ORIGINS", "http://localhost:5173")
+        raw_origins = os.getenv("FRONTEND_ORIGINS", "")
         raw_model = os.getenv(
             "SEMANTIC_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
         ).strip()
@@ -51,9 +56,14 @@ class Settings:
             data_dir=Path(os.getenv("DATA_DIR", str(BACKEND_DIR / "data"))).resolve(),
             max_upload_bytes=_positive_int("MAX_UPLOAD_BYTES", 25 * 1024 * 1024),
             ocr_min_page_characters=_positive_int("OCR_MIN_PAGE_CHARACTERS", 40),
-            frontend_origins=tuple(
-                origin.strip() for origin in raw_origins.split(",") if origin.strip()
-            ),
+            frontend_origins=tuple(dict.fromkeys((
+                *REQUIRED_FRONTEND_ORIGINS,
+                *(
+                    origin.strip()
+                    for origin in raw_origins.split(",")
+                    if origin.strip() and origin.strip() != "*"
+                ),
+            ))),
             semantic_model=raw_model or None,
             ai_api_key=os.getenv("AI_API_KEY") or None,
             ai_base_url=os.getenv(
